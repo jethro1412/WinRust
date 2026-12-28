@@ -1,10 +1,11 @@
 //! The environment of a program that runs with administrator rights.
 use super::paths::{known_folder, program_data_dir, program_files_dir, system32_dir, windows_dir};
 
-/// Variables that make .NET (and so PowerShell) load somebody's DLL into every process.
+/// Variables that make .NET (and so PowerShell) load somebody's DLL into every process, or alter curl/TLS config.
 fn loads_code(name: &str) -> bool {
     let n = name.to_ascii_uppercase();
-    ["COR_", "CORECLR_", "COMPLUS_"].iter().any(|p| n.starts_with(p)) || matches!(n.as_str(), "DOTNET_STARTUP_HOOKS" | "DOTNET_ADDITIONAL_DEPS")
+    ["COR_", "CORECLR_", "COMPLUS_"].iter().any(|p| n.starts_with(p))
+        || matches!(n.as_str(), "DOTNET_STARTUP_HOOKS" | "DOTNET_ADDITIONAL_DEPS" | "CURL_HOME" | "SSLKEYLOGFILE")
 }
 
 /// `PSModulePath` for a PowerShell that an elevated program runs for itself: without the user's own modules, which come first by
@@ -32,6 +33,9 @@ fn reset() {
     let bad: Vec<_> = std::env::vars_os().map(|(k, _)| k).filter(|k| loads_code(&k.to_string_lossy())).collect();
     // SAFETY: called before the program starts any thread
     unsafe {
+        let _ = windows_sys::Win32::System::LibraryLoader::SetDefaultDllDirectories(
+            windows_sys::Win32::System::LibraryLoader::LOAD_LIBRARY_SEARCH_SYSTEM32,
+        );
         bad.iter().for_each(|k| std::env::remove_var(k));
         for (k, v) in [
             ("SystemDrive", win.get(..2).unwrap_or("C:")), ("SystemRoot", &win), ("windir", &win), ("ComSpec", &format!(r"{sys}\cmd.exe")),

@@ -156,7 +156,8 @@ impl CmdRunner for SystemCmdRunner {
             return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, e.message()));
         }
         let mut cmd = Command::new(program);
-        cmd.args(args)
+        cmd.current_dir(crate::launch::system32_dir())
+            .args(args)
             .env("GIT_TERMINAL_PROMPT", "0")
             .stdin(if stdin_data.is_some() { Stdio::piped() } else { Stdio::null() })
             .stdout(Stdio::piped())

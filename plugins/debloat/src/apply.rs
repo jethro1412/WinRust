@@ -267,8 +267,14 @@ pub(crate) fn apply(g: Group) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|e| tf!("не удалось создать {}: {e} (запустите от администратора)", "cannot create {}: {e} (run as admin)", ar: "تعذر إنشاء {}: {e} (شغّل كمسؤول)", ja: "{} を作成できません: {e} (管理者として実行してください)", pt: "não foi possível criar {}: {e} (execute como administrador)", zh: "无法创建 {}：{e}（请以管理员身份运行）", es: "no se puede crear {}: {e} (ejecuta como administrador)", de: "{} kann nicht erstellt werden: {e} (als Administrator ausführen)", fr: "impossible de créer {} : {e} (exécutez en tant qu’administrateur)", tr: "{} oluşturulamadı: {e} (yönetici olarak aç)", tw: "無法建立 {}：{e}（請以系統管理員身分執行）", uk: "не вдалося створити {}: {e} (запустіть від адміністратора)", pl: "nie można utworzyć {}: {e} (uruchom jako administrator)", dir.display()))?;
     // only administrators may write here: the undo files are replayed elevated
     let d = dir.display().to_string();
-    let _ = run("icacls.exe", &[&d, "/setowner", "*S-1-5-32-544", "/Q"]);
-    let _ = run("icacls.exe", &[&d, "/inheritance:r", "/grant:r", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX", "/Q"]);
+    let _ = run("icacls.exe", &[&d, "/setowner", "*S-1-5-32-544", "/L", "/Q"]);
+    let _ = run("icacls.exe", &[&d, "/inheritance:r", "/grant:r", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX", "/L", "/T", "/Q"]);
+    if fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(format!("{}: refusing to follow symlink", dir.display()));
+    }
+    if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
+        let _ = fs::remove_file(&path);
+    }
     let f = OpenOptions::new().create(true).append(true).open(&path).map_err(|e| tf!("{}: {e}", "{}: {e}", ar: "{}: {e}", ja: "{}: {e}", pt: "{}: {e}", zh: "{}: {e}", es: "{}: {e}", fr: "{} : {e}", tw: "{}：{e}", uk: "{}: {e}", de: "{}: {e}", pl: "{}: {e}", path.display()))?;
     let mut log = Log(f, path.clone());
     let result = (|| Ok::<u32, String>(match g {

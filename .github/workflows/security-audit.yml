@@ -1,0 +1,82 @@
+name: security audit
+# Queries OSV/RustSec advisories for both Cargo.lock files with zero third-party actions.
+on:
+  push:
+    branches: [main]
+    paths: ['**/Cargo.lock', '**/Cargo.toml', '.github/workflows/security-audit.yml']
+  pull_request:
+    paths: ['**/Cargo.lock', '**/Cargo.toml', '.github/workflows/security-audit.yml']
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  osv-cargo:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check Cargo.lock files against OSV/RustSec
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re, sys, urllib.request
+
+          def parse_lock(path):
+              text = pathlib.Path(path).read_text(encoding="utf-8")
+              pkgs = []
+              for block in text.split("[[package]]")[1:]:
+                  m_name = re.search(r'^name = "([^"]+)"', block, re.M)
+                  m_ver = re.search(r'^version = "([^"]+)"', block, re.M)
+                  m_src = re.search(r'^source = "([^"]+)"', block, re.M)
+                  if m_name and m_ver and m_src:
+                      pkgs.append((m_name.group(1), m_ver.group(1)))
+              return pkgs
+
+          all_pkgs = {}
+          for lf in ("Cargo.lock", "plugins/rust-search/Cargo.lock"):
+              for name, ver in parse_lock(lf):
+                  all_pkgs.setdefault((name, ver), []).append(lf)
+
+          queries = [{"package": {"name": n, "ecosystem": "crates.io"}, "version": v} for (n, v) in sorted(all_pkgs)]
+          hits = []
+          for i in range(0, len(queries), 100):
+              batch = queries[i:i+100]
+              req = urllib.request.Request(
+                  "https://api.osv.dev/v1/querybatch",
+                  data=json.dumps({"queries": batch}).encode(),
+                  headers={"Content-Type": "application/json"},
+              )
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  res = json.loads(resp.read().decode())
+              for q, r in zip(batch, res.get("results", [])):
+                  vulns = [v["id"] for v in r.get("vulns", [])]
+                  if vulns:
+                      hits.append((q["package"]["name"], q["version"], vulns, all_pkgs[(q["package"]["name"], q["version"])]))
+
+          # Known Unix-only or unmaintained transitive notices tracked in the security report.
+          # Fail only on newly introduced advisories so CI stays actionable.
+          baseline = {
+              ("ttf-parser", "0.25.1", "RUSTSEC-2026-0192"),
+              ("zbus", "5.19.0", "RUSTSEC-2026-0724"),
+              ("zbus_names", "4.3.5", "RUSTSEC-2026-0371"),
+              ("zvariant", "5.15.1", "RUSTSEC-2026-0370"),
+              ("zvariant_derive", "5.15.1", "RUSTSEC-2026-0372"),
+              ("smartstring", "1.0.1", "RUSTSEC-2024-0388"),
+          }
+          new_hits = []
+          for name, ver, ids, files in hits:
+              for vid in ids:
+                  label = "baseline" if (name, ver, vid) in baseline else "NEW"
+                  print(f"[{label}] {name} {ver} ({', '.join(files)}): {vid}")
+                  if label == "NEW":
+                      new_hits.append((name, ver, vid))
+          if new_hits:
+              print(f"::error::{len(new_hits)} new RustSec/OSV advisory hit(s) found.")
+              sys.exit(1)
+          print(f"OK: {len(queries)} crate versions checked, 0 new advisories.")
+          PY

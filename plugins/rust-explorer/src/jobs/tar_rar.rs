@@ -155,11 +155,17 @@ fn unpack(archive: &Path, out: &Path, p: &Progress, utf8: bool, shown: &mut i64)
             std::io::copy(&mut from, &mut f).map_err(ctx)?;
             continue;
         }
+        const MAX_ENTRY_BYTES: u64 = 32u64 << 30;
+        let mut entry_bytes = 0u64;
         loop {
             let n = unsafe { (r.0.archive_read_data)(r.1, buf.as_mut_ptr().cast(), buf.len()) };
             if n == RETRY as isize { continue; }
             if n < 0 { return Err(format!("{name}: {}", r.error())); }
             if n == 0 { break; }
+            entry_bytes = entry_bytes.saturating_add(n as u64);
+            if entry_bytes > MAX_ENTRY_BYTES {
+                return Err(format!("{name}: archive entry exceeds extraction limit"));
+            }
             f.write_all(&buf[..n as usize]).map_err(ctx)?;
             let read = unsafe { (r.0.archive_filter_bytes)(r.1, -1) };
             if read > *shown { p.bytes.fetch_add((read - *shown) as u64, Relaxed); *shown = read; }

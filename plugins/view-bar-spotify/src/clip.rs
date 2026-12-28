@@ -56,8 +56,9 @@ fn pick(json: &str, title: &str, artist: &str) -> Result<String> {
             let same = if turn == 0 { format!(" {by} ").contains(&format!(" {who} ")) } else { format!(" {who} ").contains(&format!(" {by} ")) };
             if by.is_empty() || !same || plain(&short(&get(h!("trackName")))) != name { continue }
             let url = get(h!("previewUrl"));
-            let host = url.strip_prefix("https://").and_then(|u| u.split('/').next()).unwrap_or("");
-            if host.ends_with(".apple.com") && (best.is_empty() || wide(&url) > wide(&best)) { best = url }
+            let authority = url.strip_prefix("https://").and_then(|u| u.split(['/', '?', '#', '\\']).next()).unwrap_or("");
+            let host = if authority.contains('@') { "" } else { authority.split(':').next().unwrap_or("") };
+            if host.to_ascii_lowercase().ends_with(".apple.com") && (best.is_empty() || wide(&url) > wide(&best)) { best = url }
         }
         if !best.is_empty() { break }
     }

@@ -104,6 +104,14 @@ pub(crate) fn folder(c: &shotcfg::Cfg) -> PathBuf {
     if c.folder.is_empty() { user_folder(&FOLDERID_Pictures, "Pictures").join("Screenshots") } else { PathBuf::from(&c.folder) }
 }
 
+fn as_user_fs<T>(f: impl FnOnce() -> T) -> Option<T> {
+    if winrust_common::launch::elevated() {
+        winrust_common::launch::as_user(f)
+    } else {
+        Some(f())
+    }
+}
+
 /// Saves a screen bitmap to the folder and puts it on the clipboard (which then owns it), each as the settings say.
 /// Returns the file's path ("": none wanted) when anything worked; None also when a wanted file was not written: the bar is
 /// told that itself. `app`: what %window stands for. `file`: the user asked for one, whatever the settings say.
@@ -117,10 +125,12 @@ pub(crate) unsafe fn save_bitmap(bmp: HBITMAP, app: &str, file: bool) -> Option<
     let mut saved = String::new();
     if disk {
         let dir = folder(&c);
-        let _ = std::fs::create_dir_all(&dir);
         let stem = shotcfg::file_name(&c.name, [t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond], app);
-        let path = unique_path(&dir, &stem, ext);
-        if encode(bmp, &path, ext) {
+        if let Some(path) = as_user_fs(|| {
+            let _ = std::fs::create_dir_all(&dir);
+            let path = unique_path(&dir, &stem, ext);
+            unsafe { encode(bmp, &path, ext) }.then_some(path)
+        }).flatten() {
             winrust_common::files::add_to_recent(&path);
             saved = path.to_string_lossy().into_owned();
         }
@@ -155,10 +165,18 @@ pub(crate) unsafe fn upload_bitmap(bmp: HBITMAP, app: &str, expiry: shotup::Expi
     let stem = shotcfg::file_name(&c.name, [t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond], app);
     let name = shotup::safe_name(&format!("{stem}.{ext}"));
     let dir = std::env::temp_dir();
-    let _ = std::fs::create_dir_all(&dir);
-    let path = unique_path(&dir, &format!("winrust-upload-{}-{stem}", std::process::id()), ext);
-    let bytes = if encode(bmp, &path, ext) { std::fs::read(&path).ok() } else { None };
-    let _ = std::fs::remove_file(&path);
+    let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let bytes = as_user_fs(|| {
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join(format!("winrust-upload-{}-{nonce}.{ext}", std::process::id()));
+        if std::fs::OpenOptions::new().write(true).create_new(true).open(&path).is_err() {
+            return None;
+        }
+        let ok = unsafe { encode(bmp, &path, ext) };
+        let data = if ok { std::fs::read(&path).ok() } else { None };
+        let _ = std::fs::remove_file(&path);
+        data
+    }).flatten();
     DeleteObject(bmp);
     match bytes {
         Some(bytes) => {

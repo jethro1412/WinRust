@@ -69,27 +69,56 @@ pub(crate) fn start_lnk(name: &str) -> PathBuf {
     program_data().join(format!(r"Microsoft\Windows\Start Menu\Programs\{name}.lnk"))
 }
 
-pub(crate) fn shortcut(lnk: &Path, target: &Path, args: &str) -> Result<(), String> {
-    run("powershell", &["-NoProfile", "-Command", &format!("$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}'); $s.TargetPath='{}'; $s.Arguments='{args}'; $s.Save()", lnk.display(), target.display())])
+fn ps_quote(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('\'');
+    for c in s.chars() {
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}') {
+            out.push(c);
+        }
+        out.push(c);
+    }
+    out.push('\'');
+    out
 }
 
-pub(crate) fn log(s: &str) {
+pub(crate) fn shortcut(lnk: &Path, target: &Path, args: &str) -> Result<(), String> {
+    let lnk_q = ps_quote(&lnk.display().to_string());
+    let target_q = ps_quote(&target.display().to_string());
+    let args_q = ps_quote(args);
+    run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &format!("$s=(New-Object -ComObject WScript.Shell).CreateShortcut({lnk_q}); $s.TargetPath={target_q}; $s.Arguments={args_q}; $s.Save()")])
+}
+
+pub(crate) fn ensure_launcher_data_dir() -> Option<PathBuf> {
     let d = program_data().join("plugin-launcher");
-    // SYSTEM and admins append here: a folder another user made first must not stay theirs (a link in place of the log
-    // would send the lines anywhere). A junction is removed, not followed: its target is somebody else's folder.
+    // SYSTEM and admins write here: a folder another user made first must not stay theirs (a link in place of the dir or log
+    // would send writes anywhere). A junction is removed, not followed: its target is somebody else's folder.
     if fs::symlink_metadata(&d).is_ok_and(|m| m.file_type().is_symlink()) {
         let _ = fs::remove_dir(&d);
     }
     let _ = fs::create_dir_all(&d);
+    if fs::symlink_metadata(&d).is_ok_and(|m| m.file_type().is_symlink()) {
+        return None;
+    }
     static LOCK: std::sync::Once = std::sync::Once::new();
     LOCK.call_once(|| {
         let dir = d.display().to_string();
-        let _ = run("icacls", &[&dir, "/setowner", "*S-1-5-32-544", "/Q"]);
-        let _ = run("icacls", &[&dir, "/inheritance:r", "/grant:r", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX", "/Q"]);
+        let _ = run("icacls", &[&dir, "/setowner", "*S-1-5-32-544", "/L", "/Q"]);
+        let _ = run("icacls", &[&dir, "/inheritance:r", "/grant:r", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX", "/L", "/Q"]);
     });
+    (!fs::symlink_metadata(&d).is_ok_and(|m| m.file_type().is_symlink())).then_some(d)
+}
+
+pub(crate) fn log(s: &str) {
+    let Some(d) = ensure_launcher_data_dir() else { return };
     let file = d.join("install.log");
     if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
         let _ = fs::remove_file(&file);
+    }
+    if fs::symlink_metadata(&d).is_ok_and(|m| m.file_type().is_symlink())
+        || fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink())
+    {
+        return;
     }
     if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(file) {
         let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -108,14 +137,18 @@ pub(crate) fn reg_str(key: &str, name: &str) -> Option<String> {
 
 include!(concat!(env!("OUT_DIR"), "/payload.rs")); // PAYLOAD: the exes listed in payload.txt, embedded by build.rs
 
-/// Update without rebuilding the launcher: from a cargo `target\release` build an exe in the repository's `payload\`
-/// wins over the embedded copy (two levels up). Only that layout is trusted: a `payload\` next to the launcher could
-/// be a user's Downloads folder, and an installer started from there must never unpack the user's exes into Program
-/// Files and SYSTEM tasks.
+/// Update without rebuilding the launcher: in debug builds only, from a cargo `target\release` build an exe in the repository's
+/// `payload\` wins over the embedded copy (two levels up). Release builds always use the embedded payload.
+#[cfg(debug_assertions)]
 pub(crate) fn disk_payload() -> Option<PathBuf> {
     let exe = env::current_exe().ok()?;
     let d = exe.parent()?;
     d.ends_with(r"target\release").then(|| d.join(r"..\..\payload")).filter(|p| p.is_dir())
+}
+
+#[cfg(not(debug_assertions))]
+pub(crate) fn disk_payload() -> Option<PathBuf> {
+    None
 }
 
 /// Unpacks the `need`ed bundled plugins, runs `f` on them, deletes them. The folder is under Program Files (admin-only writable),

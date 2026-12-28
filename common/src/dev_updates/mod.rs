@@ -31,7 +31,7 @@ pub use manifest::{DEV_MANIFEST_MAGIC, DEV_RELEASE_BASE, DEV_UPDATE_PUBKEY, DevM
 pub use public_http::{download_public_dev_asset, get_public_dev_bytes, is_allowed_dev_release_url};
 pub use winhttp::{WinHttpClient, is_allowed_redirect_host, parse_https_url, should_send_auth};
 
-pub const OFFICIAL_REPO: &str = "HuhDept/WinRust";
+pub const OFFICIAL_REPO: &str = "jethro1412/WinRust";
 pub const WORKFLOW_FILE: &str = "build.yml";
 pub const WORKFLOW_PATH: &str = ".github/workflows/build.yml";
 pub const MAIN_BRANCH: &str = "main";

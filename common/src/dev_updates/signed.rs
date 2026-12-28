@@ -1,5 +1,5 @@
 //! Ed25519 signature-first verification for Developer Channel manifests.
-use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, VerifyingKey};
 use super::{DevError, DEV_UPDATE_PUBKEY, dev_signing_configured, get_public_dev_bytes, dev_manifest_url, dev_manifest_sig_url, Arch, DevManifest, dev_key_configured, parse_dev_manifest_body};
 
 fn unhex(s: &str) -> Option<Vec<u8>> {
@@ -16,7 +16,7 @@ pub fn verify_dev_manifest(text: &[u8], sig_hex: &str, key_hex: &str, want_arch:
     let key_bytes: [u8; 32] = unhex(key_hex.trim()).and_then(|k| k.try_into().ok()).ok_or("bad developer public key")?;
     let key = VerifyingKey::from_bytes(&key_bytes).map_err(|_| "bad developer public key")?;
     let sig_bytes: [u8; 64] = unhex(sig_hex.trim()).and_then(|s| s.try_into().ok()).ok_or("bad developer signature format")?;
-    key.verify(text, &Signature::from_bytes(&sig_bytes))
+    key.verify_strict(text, &Signature::from_bytes(&sig_bytes))
         .map_err(|_| "developer signature does not match")?;
     let body = std::str::from_utf8(text).map_err(|_| "developer manifest is not UTF-8")?;
     parse_dev_manifest_body(body, want_arch).map_err(|e| e.message())

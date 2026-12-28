@@ -14,6 +14,23 @@ pub struct IndexEntry {
     pub repo: String,
 }
 
+/// Exact `owner/name` GitHub repository slug without path traversal or URL delimiters.
+pub fn valid_repo(repo: &str) -> bool {
+    let Some((owner, name)) = repo.split_once('/') else { return false };
+    let ok_part = |s: &str| {
+        !s.is_empty()
+            && !s.contains("..")
+            && s != "."
+            && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    };
+    !name.contains('/') && ok_part(owner) && ok_part(name)
+}
+
+/// Exact 40-character hexadecimal Git commit SHA.
+pub fn valid_commit(commit: &str) -> bool {
+    commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// Parse the index file. Lines starting with `#` or blank are skipped.
 /// Format: `file | commit | sha256 | name | category | author`
 pub fn parse_index(text: &str) -> Vec<IndexEntry> {
@@ -27,14 +44,22 @@ pub fn parse_index(text: &str) -> Vec<IndexEntry> {
         if parts.len() < 6 {
             continue;
         }
+        let commit = parts[1];
+        let repo = parts.get(6).copied().unwrap_or("");
+        if commit.is_empty() || commit.contains("..") || commit.bytes().any(|b| b <= 0x20 || matches!(b, b'/' | b'\\' | b'?' | b'#' | b'@')) {
+            continue;
+        }
+        if !repo.is_empty() && !valid_repo(repo) {
+            continue;
+        }
         out.push(IndexEntry {
             file: parts[0].to_string(),
-            commit: parts[1].to_string(),
+            commit: commit.to_string(),
             sha256: parts[2].to_string(),
             name: parts[3].to_string(),
             category: parts[4].to_string(),
             author: parts[5].to_string(),
-            repo: parts.get(6).copied().unwrap_or("").to_string(),
+            repo: repo.to_string(),
         });
     }
     out

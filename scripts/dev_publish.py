@@ -21,7 +21,7 @@ import shutil
 import subprocess
 import sys
 
-REPO = "HuhDept/WinRust"
+REPO = "jethro1412/WinRust"
 ARCHES = (("WinRust", "x64"), ("WinRust-arm64", "arm64"))
 KEY_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")

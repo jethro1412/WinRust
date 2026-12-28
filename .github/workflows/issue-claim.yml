@@ -16,12 +16,12 @@ on:
     - cron: '23 */6 * * *'
   workflow_dispatch:
 
-permissions:
-  issues: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   claim:
+    permissions:
+      issues: write
     if: >-
       github.event_name == 'issue_comment'
       && !github.event.issue.pull_request
@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
             const body = (context.payload.comment.body || '').trim();
@@ -83,11 +83,13 @@ jobs:
             });
 
   stale:
+    permissions:
+      issues: write
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
             const { owner, repo } = context.repo;
@@ -113,6 +115,9 @@ jobs:
             }
 
   duplicate:
+    permissions:
+      issues: write
+      pull-requests: write
     if: github.event_name == 'pull_request_target'
     concurrency:
       group: issue-claim-dup-${{ github.event.pull_request.number }}
@@ -120,7 +125,7 @@ jobs:
     timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
             const { owner, repo } = context.repo;

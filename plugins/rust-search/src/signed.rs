@@ -4,7 +4,7 @@
 //!
 //!   winrust-mods 1
 //!   <sha256 hex> <file name>
-use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, VerifyingKey};
 use sha2::{Digest, Sha256};
 
 pub const KEY: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../update-key.pub"));
@@ -23,7 +23,7 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
 pub fn verified(text: &[u8], sig_hex: &str, key_hex: &str) -> Option<Vec<(String, String)>> {
     let key = VerifyingKey::from_bytes(&unhex(key_hex)?.try_into().ok()?).ok()?;
     let sig = Signature::from_bytes(&unhex(sig_hex)?.try_into().ok()?);
-    key.verify(text, &sig).ok()?;
+    key.verify_strict(text, &sig).ok()?;
     let t = std::str::from_utf8(text).ok()?;
     let mut lines = t.lines();
     (lines.next()?.trim() == "winrust-mods 1").then_some(())?;

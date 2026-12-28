@@ -55,7 +55,7 @@ enum ProgramAction {
 
 fn plan_program(target: &str, is_elevated: bool) -> Option<ProgramAction> {
     let target = target.trim().trim_matches('"').trim();
-    if target.is_empty() {
+    if target.is_empty() || target.bytes().any(|b| b == 0 || b == b'\r' || b == b'\n' || b == b'"') {
         return None;
     }
     let ext = ext_of(target);
@@ -66,7 +66,7 @@ fn plan_program(target: &str, is_elevated: bool) -> Option<ProgramAction> {
         return Some(if is_elevated {
             ProgramAction::DeElevate { cmdline: args_cmdline(Path::new(&control), &[&cpl]), cwd: None }
         } else {
-            ProgramAction::ShellExecute { file: control, args: cpl }
+            ProgramAction::ShellExecute { file: control, args: quoted_arg(&cpl) }
         });
     }
     if matches!(ext.as_str(), "exe" | "com" | "scr") {
@@ -294,7 +294,7 @@ fn shell_execute_args(file: &str, args: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        ProgramAction, any_machine, console_exe, exe_dir, file_command_lines, is_program, plan_program, subsystem_at,
+        ProgramAction, any_machine, console_exe, exe_dir, file_command_lines, is_program, plan_program, quoted_arg, subsystem_at,
         paths::{args_cmdline, cpl_target, exe_target, explorer_select_arg, line_params, script_line, shortcut_line, system32_dir, system_program_with, windows_dir},
         system_program, url,
     };
@@ -631,12 +631,17 @@ mod tests {
         // .cpl maps to control.exe via ShellExecuteW
         assert_eq!(
             plan_program("appwiz.cpl", false),
-            Some(ProgramAction::ShellExecute { file: control.clone(), args: cpl_target("appwiz.cpl") })
+            Some(ProgramAction::ShellExecute { file: control.clone(), args: quoted_arg(&cpl_target("appwiz.cpl")) })
         );
         assert_eq!(
             plan_program(r"C:\Program Files\App\test.cpl", false),
-            Some(ProgramAction::ShellExecute { file: control, args: r"C:\Program Files\App\test.cpl".into() })
+            Some(ProgramAction::ShellExecute { file: control, args: quoted_arg(r"C:\Program Files\App\test.cpl") })
         );
+        // interior quotes and control characters must be rejected
+        for bad in ["a\"b.bat", "a\r\nb.exe", "a\0b.cmd"] {
+            assert_eq!(plan_program(bad, true), None);
+            assert_eq!(plan_program(bad, false), None);
+        }
 
         // .exe / .com / .scr try CreateProcessW first, falling back to ShellExecuteW for UAC manifests
         assert_eq!(

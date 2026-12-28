@@ -796,11 +796,16 @@ fn fit_on_screen(window: &Window) {
 }
 
 fn open_url(u: &str) {
-    if !(u.starts_with("https://") || u.starts_with("http://")) {
+    if !(u.starts_with("https://") || u.starts_with("http://"))
+        || u.bytes().any(|b| b <= 0x20 || b == 0x7f)
+    {
         return;
     }
     #[cfg(target_os = "windows")]
-    let r = std::process::Command::new("explorer").arg(u).spawn();
+    let r = {
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+        std::process::Command::new(std::path::PathBuf::from(root).join("explorer.exe")).arg(u).spawn()
+    };
     #[cfg(target_os = "macos")]
     let r = std::process::Command::new("open").arg(u).spawn();
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]

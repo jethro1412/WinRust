@@ -178,7 +178,7 @@ mod tests {
     fn parses_only_strict_dev_uris_and_formats_safe_routes() {
         assert_eq!(parse_dev_uri("winrust-update://dev/check"), Some(DevNoticeAction::Check));
         assert_eq!(parse_dev_uri("\"WINRUST-UPDATE://dev/refresh/\""), Some(DevNoticeAction::Refresh));
-        for bad in ["winrust-update://apply/v0.8.9", "winrust-update://dev/install", "winrust-update://dev/check?sha=abc", "winrust-update://dev/check --yes", "https://github.com/HuhDept/WinRust"] {
+        for bad in ["winrust-update://apply/v0.8.9", "winrust-update://dev/install", "winrust-update://dev/check?sha=abc", "winrust-update://dev/check --yes", "https://github.com/jethro1412/WinRust"] {
             assert_eq!(parse_dev_uri(bad), None, "bad uri: {bad:?}");
         }
         assert_eq!(format_notice_uri(&UpdateNotice::Stable("v0.8.9".into())), "winrust-update://apply/v0.8.9");

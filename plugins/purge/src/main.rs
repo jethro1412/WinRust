@@ -95,8 +95,8 @@ fn parse(out: &str) -> Vec<Item> {
     let mut v = vec![];
     for l in out.lines().map(str::trim) {
         let f: Vec<&str> = l.split('|').collect();
-        // a name with a quote would break out of the removal command: such a package is left alone
-        if f.iter().any(|x| x.contains('\'')) {
+        // a name with any PowerShell single-quote delimiter would break out of the removal command: such a package is left alone
+        if f.iter().any(|x| x.chars().any(|c| matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}'))) {
             continue;
         }
         match f.as_slice() {

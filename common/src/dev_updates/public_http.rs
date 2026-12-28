@@ -9,9 +9,9 @@ use super::MAX_REDIRECTS;
 use std::io::Write;
 
 const DEV_HOST: &str = "github.com";
-const DEV_PREFIX: &str = "/HuhDept/WinRust/releases/download/dev/";
+const DEV_PREFIX: &str = "/jethro1412/WinRust/releases/download/dev/";
 
-/// Validates that an initial anonymous download URL strictly targets the `dev` pre-release on `HuhDept/WinRust`.
+/// Validates that an initial anonymous download URL strictly targets the `dev` pre-release on `jethro1412/WinRust`.
 pub fn is_allowed_dev_release_url(url: &str) -> bool {
     let Ok(p) = parse_https_url(url) else { return false };
     p.host == DEV_HOST
@@ -58,11 +58,11 @@ mod tests {
 
     #[test]
     fn public_dev_url_allowlist_pins_repo_and_dev_tag() {
-        assert!(is_allowed_dev_release_url("https://github.com/HuhDept/WinRust/releases/download/dev/dev-manifest-x64.txt"));
-        assert!(is_allowed_dev_release_url("https://github.com/HuhDept/WinRust/releases/download/dev/WinRust-x64.exe"));
-        assert!(!is_allowed_dev_release_url("https://github.com/HuhDept/WinRust/releases/latest/download/manifest.txt"));
+        assert!(is_allowed_dev_release_url("https://github.com/jethro1412/WinRust/releases/download/dev/dev-manifest-x64.txt"));
+        assert!(is_allowed_dev_release_url("https://github.com/jethro1412/WinRust/releases/download/dev/WinRust-x64.exe"));
+        assert!(!is_allowed_dev_release_url("https://github.com/jethro1412/WinRust/releases/latest/download/manifest.txt"));
         assert!(!is_allowed_dev_release_url("https://github.com/evil/WinRust/releases/download/dev/WinRust-x64.exe"));
-        assert!(!is_allowed_dev_release_url("https://github.com/HuhDept/WinRust/releases/download/dev/../v0.9.0/WinRust.exe"));
-        assert!(!is_allowed_dev_release_url("http://github.com/HuhDept/WinRust/releases/download/dev/WinRust-x64.exe"));
+        assert!(!is_allowed_dev_release_url("https://github.com/jethro1412/WinRust/releases/download/dev/../v0.9.0/WinRust.exe"));
+        assert!(!is_allowed_dev_release_url("http://github.com/jethro1412/WinRust/releases/download/dev/WinRust-x64.exe"));
     }
 }

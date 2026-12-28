@@ -55,11 +55,40 @@ pub fn read_pending_stable_in(home_dir: &Path) -> Option<String> {
 static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// Writes `body` to a unique sibling temp file, flushes with `sync_all()`, and atomically replaces `path`.
+/// Refuses to follow symlinks/junctions on the parent directory or target, and hardens `%ProgramData%\WinRust` when elevated.
 /// On any failure before rename succeeds, removes the temp file and leaves `path` untouched.
 pub fn write_atomic(path: &Path, body: &str) -> std::io::Result<()> {
     use std::io::Write;
     let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    if fs::symlink_metadata(parent).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "refusing to follow symlink"));
+    }
     fs::create_dir_all(parent)?;
+    if fs::symlink_metadata(parent).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "refusing to follow symlink"));
+    }
+    if crate::launch::elevated() {
+        let pd_winrust = PathBuf::from(crate::launch::program_data_dir()).join("WinRust");
+        if parent == pd_winrust {
+            static LOCK: std::sync::Once = std::sync::Once::new();
+            LOCK.call_once(|| {
+                use std::os::windows::process::CommandExt;
+                let dir = parent.display().to_string();
+                let icacls = crate::launch::system_program("icacls.exe");
+                let _ = std::process::Command::new(&icacls)
+                    .args([&dir, "/setowner", "*S-1-5-32-544", "/L", "/Q"])
+                    .creation_flags(0x0800_0000)
+                    .status();
+                let _ = std::process::Command::new(&icacls)
+                    .args([&dir, "/inheritance:r", "/grant:r", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX", "/L", "/T", "/Q"])
+                    .creation_flags(0x0800_0000)
+                    .status();
+            });
+        }
+    }
+    if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "refusing to follow symlink"));
+    }
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("state");
     let tmp = parent.join(format!(".{name}.{}.{}.tmp", std::process::id(), TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     let mut f = fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;

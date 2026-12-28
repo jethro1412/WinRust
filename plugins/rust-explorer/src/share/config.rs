@@ -74,7 +74,7 @@ fn quote_arg(s: &str, batch_target: bool) -> String {
     let mut clean = String::with_capacity(s.len());
     for c in s.chars() {
         if matches!(c, '\r' | '\n' | '\0') { continue; }
-        if batch_target && c == '%' { clean.push_str("%%"); }
+        if batch_target && c == '%' { clean.push_str("\"^%\""); }
         else if batch_target && c == '"' { clean.push_str("\"\""); }
         else if c == '"' { clean.push_str("\\\""); }
         else { clean.push(c); }
@@ -210,9 +210,9 @@ target = Image Compress | C:\\bin\\opt.exe | {path} | png, .jpg
         let tricky = vec![PathBuf::from(r"C:\{dir}\{name}&calc.txt")];
         assert_eq!(expand_placeholders("{path} {name}", &tricky, false), "\"C:\\{dir}\\{name}&calc.txt\" \"{name}&calc.txt\"");
 
-        // Batch targets quote shell metacharacters and escape %VAR%
+        // Batch targets quote shell metacharacters and neutralize %VAR% for cmd.exe command lines
         let batch_evil = vec![PathBuf::from(r"C:\tmp\a&calc|%TEMP%.txt")];
-        assert_eq!(expand_placeholders("{path}", &batch_evil, true), "\"C:\\tmp\\a&calc|%%TEMP%%.txt\"");
+        assert_eq!(expand_placeholders("{path}", &batch_evil, true), "\"C:\\tmp\\a&calc|\"^%\"TEMP\"^%\".txt\"");
         assert!(is_batch_target(r"C:\Tools\send.cmd"));
         assert!(!is_batch_target(r"C:\Tools\send.exe"));
     }

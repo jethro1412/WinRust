@@ -55,7 +55,8 @@ pub fn download_file_name(url: &str) -> String {
 
 /// Fetch the raw manifest text from a repository at a pinned commit. None on failure.
 pub fn fetch_manifest_text(repo: &str, commit: &str) -> Option<String> {
-    if repo.trim().is_empty() || commit.trim().is_empty() {
+    let (repo, commit) = (repo.trim(), commit.trim());
+    if !super::index::valid_repo(repo) || !super::index::valid_commit(commit) {
         return None;
     }
     let url = format!("https://raw.githubusercontent.com/{repo}/{commit}/winrust.toml");
@@ -104,11 +105,17 @@ pub fn download(url: &str) -> Option<Vec<u8>> {
     crate::mods::fetch_bytes(url)
 }
 
-/// Extract a zip archive's bytes into `dir` (creates it). Refuses path traversal.
+/// Extract a zip archive's bytes into `dir` (creates it). Refuses path traversal and decompression bombs.
 pub fn extract_zip(data: &[u8], dir: &std::path::Path) -> Result<(), String> {
     use std::io::{Cursor, Read, Write};
+    const MAX_FILES: usize = 4_096;
+    const MAX_TOTAL_BYTES: u64 = 512 << 20;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let mut archive = zip::ZipArchive::new(Cursor::new(data)).map_err(|e| e.to_string())?;
+    if archive.len() > MAX_FILES {
+        return Err("archive exceeds extraction limits".into());
+    }
+    let mut total = 0u64;
     for i in 0..archive.len() {
         let mut file = archive.by_index(i).map_err(|e| e.to_string())?;
         let Some(rel) = file.enclosed_name() else { continue; };
@@ -126,6 +133,10 @@ pub fn extract_zip(data: &[u8], dir: &std::path::Path) -> Result<(), String> {
         loop {
             let n = file.read(&mut buf).map_err(|e| e.to_string())?;
             if n == 0 { break; }
+            total = total.saturating_add(n as u64);
+            if total > MAX_TOTAL_BYTES {
+                return Err("archive exceeds extraction limits".into());
+            }
             outfile.write_all(&buf[..n]).map_err(|e| e.to_string())?;
         }
     }

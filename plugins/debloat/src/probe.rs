@@ -33,9 +33,18 @@ pub(crate) fn ps_with(script: &str, run: impl FnOnce(&str, &[&str]) -> (bool, St
     run("powershell.exe", &["-NoProfile", "-NonInteractive", "-Command", &script])
 }
 
-/// A PowerShell single-quoted string.
+/// A PowerShell single-quoted string, escaping all five PowerShell single-quote delimiters.
 pub(crate) fn psq(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "''"))
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('\'');
+    for c in s.chars() {
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}') {
+            out.push(c);
+        }
+        out.push(c);
+    }
+    out.push('\'');
+    out
 }
 
 /// Current start mode as `sc config` spells it. None = service missing, or boot/system driver (never touched).
@@ -131,13 +140,29 @@ pub(crate) fn defender_paths() -> Vec<String> {
     v.into_iter().filter(|p| p.is_dir()).map(|p| p.display().to_string().replace('/', "\\")).filter(|p| seen.insert(p.to_lowercase())).collect()
 }
 
+fn safe_exclusion_dir(p: &Path) -> bool {
+    let meta = match fs::symlink_metadata(p) {
+        Ok(m) => m,
+        Err(_) => return false,
+    };
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return false;
+    }
+    if p.components().count() < 2 {
+        return false;
+    }
+    let norm = p.display().to_string().replace('/', "\\").to_lowercase();
+    let win = env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()).replace('/', "\\").to_lowercase();
+    !norm.starts_with(&win) && !norm.starts_with(r"c:\windows")
+}
+
 pub(crate) fn steam_libraries() -> Vec<PathBuf> {
     let Some(root) = reg::get_text(&reg::user_path(r"HKCU\Software\Valve\Steam"), "SteamPath") else { return vec![] };
     let root = root.as_str();
     let vdf = fs::read_to_string(Path::new(root).join(r"steamapps\libraryfolders.vdf")).unwrap_or_default();
     let mut libs = vec![PathBuf::from(root)];
     libs.extend(parse_vdf_paths(&vdf).into_iter().map(PathBuf::from));
-    libs.into_iter().map(|l| l.join(r"steamapps\common")).collect()
+    libs.into_iter().map(|l| l.join(r"steamapps\common")).filter(|p| safe_exclusion_dir(p)).collect()
 }
 
 /// `"path"		"D:\\SteamLibrary"` lines of libraryfolders.vdf (backslashes are escaped there).
@@ -197,5 +222,17 @@ pub(crate) fn strip_block(text: &str) -> String {
     let head = text[..a].trim_end_matches(['\r', '\n']);
     let tail = &text[end..];
     if head.is_empty() { tail.to_string() } else { format!("{head}\r\n{tail}") }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::psq;
+
+    #[test]
+    fn psq_escapes_all_powershell_single_quotes() {
+        assert_eq!(psq("plain"), "'plain'");
+        assert_eq!(psq("a'b"), "'a''b'");
+        assert_eq!(psq("a\u{2018}b\u{2019}c\u{201A}d\u{201B}e"), "'a\u{2018}\u{2018}b\u{2019}\u{2019}c\u{201A}\u{201A}d\u{201B}\u{201B}e'");
+    }
 }
 

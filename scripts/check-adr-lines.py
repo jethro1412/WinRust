@@ -157,6 +157,8 @@ class Base:
     """The sources before the change: the commit where it branched off `ref`."""
 
     def __init__(self, ref):
+        if ref.startswith('-'):
+            raise ValueError(f'invalid git ref: {ref!r}')
         self.commit = (git('merge-base', ref, 'HEAD') or '').strip()
         if not self.commit:
             sys.exit(f'ADR-0001: no common commit with {ref}; fetch it first')

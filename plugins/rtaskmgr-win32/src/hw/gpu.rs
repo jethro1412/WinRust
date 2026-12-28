@@ -2,6 +2,7 @@ use std::ptr::null_mut;
 use winapi::um::libloaderapi::{FreeLibrary, GetProcAddress, LoadLibraryExW};
 use super::wide;
 
+const LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR: u32 = 0x100;
 const LOAD_LIBRARY_SEARCH_SYSTEM32: u32 = 0x800;
 
 // ======================= GPU: реестр и NVML =======================
@@ -70,7 +71,11 @@ impl Nvml {
             // System32 only: we run elevated, and without an NVIDIA driver a bare name is looked for in every folder of the user's PATH
             let mut lib = LoadLibraryExW(wide("nvml.dll").as_ptr(), null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32);
             if lib.is_null() {
-                lib = LoadLibraryExW(wide(r"C:\Program Files\NVIDIA Corporation\NVSMI\nvml.dll").as_ptr(), null_mut(), 0);
+                lib = LoadLibraryExW(
+                    wide(r"C:\Program Files\NVIDIA Corporation\NVSMI\nvml.dll").as_ptr(),
+                    null_mut(),
+                    LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32,
+                );
             }
             if lib.is_null() {
                 return None;

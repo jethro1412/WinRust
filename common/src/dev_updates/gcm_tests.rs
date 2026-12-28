@@ -141,7 +141,7 @@ fn replacement_failure_preserves_existing_file_content() {
         artifact_name: "WinRust".into(),
         size_bytes: bytes.len() as u64,
         sha256: hex_lower(&Sha256::digest(&bytes)),
-        download_url: "https://api.github.com/repos/HuhDept/WinRust/actions/artifacts/10/zip".into(),
+        download_url: "https://api.github.com/repos/jethro1412/WinRust/actions/artifacts/10/zip".into(),
         expires_at: None,
     };
     let tok = Token::new(b"gho_dummy".to_vec()).unwrap();

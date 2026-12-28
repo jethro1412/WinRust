@@ -1,7 +1,7 @@
 //! Pure manifest parser and anti-downgrade rules for signed rolling `dev` pre-releases.
 use super::{Arch, DevError, OFFICIAL_REPO, is_valid_commit_sha};
 
-pub const DEV_RELEASE_BASE: &str = "https://github.com/HuhDept/WinRust/releases/download/dev";
+pub const DEV_RELEASE_BASE: &str = "https://github.com/jethro1412/WinRust/releases/download/dev";
 pub const DEV_MANIFEST_MAGIC: &str = "winrust-dev-manifest 1";
 /// Separate Developer Channel Ed25519 public key (empty placeholder until repository owner configures it).
 pub const DEV_UPDATE_PUBKEY: &str = include_str!("../../../dev-update-key.pub");

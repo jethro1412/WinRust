@@ -12,9 +12,11 @@ mod header;
 pub(super) use header::{header_ver_box, set_header_ver_box};
 
 pub(super) fn is_allowed_url(url: &str) -> bool {
+    let commit_prefix = format!("https://github.com/{}/commit/", i18n::dev_updates::OFFICIAL_REPO);
+    let runs_prefix = format!("https://github.com/{}/actions/runs/", i18n::dev_updates::OFFICIAL_REPO);
     url == "https://git-scm.com/download/win"
-        || url.strip_prefix("https://github.com/HuhDept/WinRust/commit/").is_some_and(is_valid_commit_sha)
-        || url.strip_prefix("https://github.com/HuhDept/WinRust/actions/runs/").is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit()))
+        || url.strip_prefix(&commit_prefix).is_some_and(is_valid_commit_sha)
+        || url.strip_prefix(&runs_prefix).is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit()))
 }
 
 pub(super) fn open_allowed_url(url: &str) {
