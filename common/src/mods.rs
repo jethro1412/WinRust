@@ -108,7 +108,9 @@ pub fn fetch(url: &str) -> Option<String> {
     let curl = crate::launch::system_program("curl.exe");
     // -q first: ignore user .curlrc; -g: no {a,b} / [1-9] globbing; no redirects: both would reach hosts a mod did not declare
     let o = std::process::Command::new(curl)
-        .args(["-q", "-fsSLg", "--max-redirs", "0", "--max-time", "15", "--max-filesize", "2097152", "--proto", "=https", "--proto-redir", "=https", "--url", url])
+        .args(["-q", "-fsSLg", "--max-redirs", "0", "--max-time", "15", "--max-filesize", "2097152", "--proto", "=https", "--proto-redir", "=https"])
+        .args(crate::proxy::curl_args())
+        .args(["--url", url])
         .creation_flags(0x0800_0000)
         .output()
         .ok()?;
@@ -121,7 +123,9 @@ pub fn fetch_bytes(url: &str) -> Option<Vec<u8>> {
     use std::os::windows::process::CommandExt;
     let curl = crate::launch::system_program("curl.exe");
     let o = std::process::Command::new(curl)
-        .args(["-q", "-fsSLg", "--max-redirs", "5", "--max-time", "120", "--max-filesize", "268435456", "--proto", "=https", "--proto-redir", "=https", "--url", url])
+        .args(["-q", "-fsSLg", "--max-redirs", "5", "--max-time", "120", "--max-filesize", "268435456", "--proto", "=https", "--proto-redir", "=https"])
+        .args(crate::proxy::curl_args())
+        .args(["--url", url])
         .creation_flags(0x0800_0000)
         .output()
         .ok()?;
