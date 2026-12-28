@@ -11,7 +11,7 @@ fn sample_build(run_id: u64, run_number: u64, sha: &str) -> DevBuild {
         artifact_name: "WinRust".into(),
         size_bytes: 1024,
         sha256: "0".repeat(64),
-        download_url: format!("https://api.github.com/repos/HuhDept/WinRust/actions/artifacts/{}/zip", 100 + run_id),
+        download_url: format!("https://api.github.com/repos/jethro1412/WinRust/actions/artifacts/{}/zip", 100 + run_id),
         expires_at: None,
     }
 }
@@ -42,7 +42,7 @@ fn build_identity_roundtrips_rejects_corrupt_and_separates_channel() {
     let text = format_dev_build(&id);
     assert_eq!(parse_dev_build(&text), Some(id.clone()));
     assert_eq!(id.display_label(), "Commit fffffff");
-    assert_eq!(id.commit_url(), format!("https://github.com/HuhDept/WinRust/commit/{SHA_F}"));
+    assert_eq!(id.commit_url(), format!("https://github.com/jethro1412/WinRust/commit/{SHA_F}"));
     assert_eq!(installed_version_display(Some("v0.8.9"), None), "v0.8.9");
     assert_eq!(installed_version_display(Some("v0.8.9"), Some(&id)), "Commit fffffff");
 

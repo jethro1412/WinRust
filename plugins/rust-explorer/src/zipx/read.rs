@@ -59,7 +59,7 @@ pub(super) fn central_directory<F: Read + Seek>(f: &mut F, mut visit: impl FnMut
             (count, size, start) = (u64_at(&z, 32), u64_at(&z, 40), u64_at(&z, 48));
         }
     }
-    if size > 1 << 30 {
+    if size > 64 << 20 {
         return Err(bad(winrust_common::t!("Центральный каталог слишком велик", "central directory is too big", ar: "الدليل المركزي كبير جدًا", zh: "压缩包中央目录过大", tw: "壓縮檔中央目錄過大", ja: "中央ディレクトリが大きすぎます", pt: "Diretório central muito grande", cs: "Příliš velký centrální adresář", es: "Directorio central demasiado grande", de: "Zentrales Verzeichnis zu groß", fr: "Répertoire central trop volumineux", tr: "Merkez dizin çok büyük", ko: "중앙 디렉터리가 너무 큽니다", uk: "Центральний каталог завеликий", pl: "katalog centralny jest zbyt duży")));
     }
     // A self-extracting archive has a program before it, and its offsets may not count that: then the directory is not at `start`.
@@ -256,7 +256,22 @@ fn unpack(archive: &Path, out: &Path, names: Option<&[String]>, total: impl FnOn
                 }
                 (crc, n)
             }
-            8 => inflate(src, &mut w, &mut step).map_err(ctx)?,
+            8 => {
+                let (mut written, mut overflow) = (0u64, false);
+                let mut bounded_step = |k: u64| {
+                    written = written.saturating_add(k);
+                    if written > e.usize {
+                        overflow = true;
+                        return false;
+                    }
+                    step(k)
+                };
+                match inflate(src, &mut w, &mut bounded_step) {
+                    Ok(v) => v,
+                    Err(_) if overflow => return Err(format!("{name}: {}", winrust_common::t!("Данные повреждены (не совпадает контрольная сумма или размер)", "the data is damaged (checksum or size differs)", ar: "البيانات تالفة (يختلف المجموع الاختباري أو الحجم)", zh: "数据已损坏（校验和或大小不符）", tw: "資料已損毀（總和檢查碼或大小不符）", ja: "データが破損しています（チェックサムまたはサイズが不一致）", pt: "Dados danificados (soma de verificação ou tamanho incorreto)", cs: "Poškozená data (nesouhlasí kontrolní součet nebo velikost)", es: "Datos dañados (suma de comprobación o tamaño distinto)", de: "Daten beschädigt (Prüfsumme oder Größe weicht ab)", fr: "Données endommagées (somme de contrôle ou taille incorrecte)", tr: "Veri bozuk (sağlama toplamı veya boyut farklı)", ko: "데이터 손상(체크섬 또는 크기 불일치)", uk: "Дані пошкоджено (контрольна сума або розмір не збігається)", pl: "dane są uszkodzone (inna suma kontrolna lub rozmiar)"))),
+                    Err(err) => return Err(ctx(err)),
+                }
+            }
             m => return Err(format!("{name}: {}", winrust_common::tf!("Метод сжатия {m} не поддерживается", "compression method {m} is not supported", ar: "طريقة الضغط {m} غير مدعومة", zh: "不支持压缩方法 {m}", tw: "不支援壓縮方法 {m}", ja: "圧縮方式 {m} はサポートされていません", pt: "Método de compressão {m} não aceito", cs: "Metoda komprese {m} není podporována", es: "Método de compresión {m} no admitido", de: "Kompressionsmethode {m} wird nicht unterstützt", fr: "Méthode de compression {m} non prise en charge", tr: "{m} sıkıştırma yöntemi desteklenmiyor", ko: "압축 방식 {m}은 지원되지 않습니다", uk: "Метод стиснення {m} не підтримується", pl: "metoda kompresji {m} nie jest obsługiwana"))),
         };
         let file = w.into_inner().map_err(|x| ctx(x.into_error()))?;

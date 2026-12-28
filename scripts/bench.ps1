@@ -18,7 +18,8 @@ try {
     $c = New-Object -ComObject ADODB.Connection
     $c.Open("Provider=Search.CollatorDSO;Extended Properties='Application=Windows';")
     1..3 | ForEach-Object {
-        $t = Measure-Command { $r = $c.Execute("SELECT System.ItemPath FROM SystemIndex WHERE System.FileName LIKE '%$term%'"); $k = 0; while (-not $r.EOF) { $k++; $r.MoveNext() } }
+        $safeTerm = $term.Replace("'", "''")
+        $t = Measure-Command { $r = $c.Execute("SELECT System.ItemPath FROM SystemIndex WHERE System.FileName LIKE '%$safeTerm%'"); $k = 0; while (-not $r.EOF) { $k++; $r.MoveNext() } }
         "Windows Search run $_ : {0:N0} ms, {1} rows" -f $t.TotalMilliseconds, $k
     }
 } catch { "Windows Search: unavailable ($($_.Exception.Message))" }

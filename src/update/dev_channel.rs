@@ -111,12 +111,19 @@ pub(crate) fn return_to_stable(approved_ver: &str) -> Result<String, String> {
     res
 }
 
-/// Fetches the latest Stable manifest version over stdout without creating temp files or writing `update-state.txt`.
+/// Fetches and verifies the latest Stable manifest version using an admin-only staging directory under `home()`.
 pub(crate) fn probe_stable_version_readonly() -> Result<String, String> {
     if !i18n::install::RELEASES_FIT_CPU {
         return Err(i18n::install::no_release_for_cpu());
     }
-    i18n::install::latest_stable_version()
+    let root = home();
+    fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let work = root.join(format!("vercheck-stable-{}-{nonce}", std::process::id()));
+    fs::create_dir(&work).map_err(|e| e.to_string())?;
+    let r = engine::fetch_manifest(BASE, &work, KEY, &CurlTransport).map(|m| m.version);
+    let _ = fs::remove_dir_all(&work);
+    r
 }
 
 /// Strictly retries `autoupdate apply` on the installed `WinRust.exe` without ever falling back to downloads or Stable.

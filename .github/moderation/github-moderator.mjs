@@ -411,7 +411,7 @@ export function buildSummaryMarkdown(target, verdict, executedActions) {
 
   if (verdict.defangedIndicators.length > 0) {
     lines.push(
-      `| **Defanged Indicators** | ${verdict.defangedIndicators.map((i) => `\`${i}\``).join(', ')} |`,
+      `| **Defanged Indicators** | ${verdict.defangedIndicators.map((i) => `\`${String(i).replace(/[`|]/g, '\\$&')}\``).join(', ')} |`,
     );
   }
 

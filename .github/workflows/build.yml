@@ -42,10 +42,11 @@ jobs:
     steps:
       - name: Disable Windows Defender real-time scanning
         run: Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction SilentlyContinue
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 2 # the ADR-0001 check compares a pull request with the main it merges into (HEAD^1)
-      - uses: Swatinem/rust-cache@v2
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: |
             .
@@ -63,7 +64,7 @@ jobs:
         run: python -X utf8 scripts/check-adr-lines.py ${{ github.event_name == 'pull_request' && '--base HEAD^1' || '--warn-only' }}
       - name: Build all (plugins, payload, installer)
         env:
-          WINRUST_DEV_BUILD: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'HuhDept/WinRust') && '1' || '0' }}
+          WINRUST_DEV_BUILD: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'jethro1412/WinRust') && '1' || '0' }}
           WINRUST_DEV_SHA: ${{ github.sha }}
           WINRUST_DEV_RUN_ID: ${{ github.run_id }}
           WINRUST_DEV_RUN_NUMBER: ${{ github.run_number }}
@@ -72,7 +73,7 @@ jobs:
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-wintools-links.ps1
       - name: Clippy and tests
         run: powershell -ExecutionPolicy Bypass -File scripts\check.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.event_name == 'push'
         with:
           name: ${{ matrix.artifact }}

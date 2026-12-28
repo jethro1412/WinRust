@@ -95,7 +95,7 @@ pub(crate) fn place_own(me: &Path, dst: &Path, place_missing: &impl Fn(&Path, &P
     apply_targets(me, &[dst.to_path_buf()], place_missing)
 }
 
-fn fetch_manifest(base: &str, work: &Path, key: &str, transport: &impl ReleaseTransport) -> Result<Manifest, String> {
+pub(crate) fn fetch_manifest(base: &str, work: &Path, key: &str, transport: &impl ReleaseTransport) -> Result<Manifest, String> {
     let (mt, ms) = (work.join("manifest.txt"), work.join("manifest.sig"));
     transport.fetch(&format!("{base}/latest/download/manifest.txt"), &mt)?;
     transport.fetch(&format!("{base}/latest/download/manifest.sig"), &ms)?;

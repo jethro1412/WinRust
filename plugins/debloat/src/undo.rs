@@ -1,4 +1,4 @@
-use crate::catalog::{Group, UPD_TASKS, WINGET_TASK, regs, services, upd_services};
+use crate::catalog::{DEF_PROCS, Group, UPD_TASKS, WINGET_TASK, regs, services, upd_services};
 use crate::probe::{
     hosts_path, ps, psq, read_hosts, reg_set, run, starts_with_any, strip_block, task_enabled, undo_path,
     write_hosts,
@@ -121,7 +121,26 @@ pub(crate) fn known(entry: &UndoEntry<'_>) -> bool {
         UndoEntry::Registry { key, value, .. } => regs().into_iter().chain(ntfs_regs()).chain(bg_regs()).chain(vbs_regs()).any(|r| r.0.eq_ignore_ascii_case(key) && r.1.eq_ignore_ascii_case(value)),
         UndoEntry::EnableTask(name) => starts_with_any(name, UPD_TASKS) || starts_with_any(name, TELEMETRY_TASKS),
         UndoEntry::DeleteTask(name) => name == WINGET_TASK,
-        UndoEntry::DefenderExclusion { .. } | UndoEntry::HostsBlock => true,
+        UndoEntry::DefenderExclusion { kind, value } => {
+            if value.is_empty() || value.chars().any(char::is_control) {
+                return false;
+            }
+            match kind {
+                "Process" => DEF_PROCS.iter().any(|p| p.eq_ignore_ascii_case(value)),
+                "Path" => {
+                    let p = Path::new(value);
+                    let norm = value.replace('/', "\\").to_lowercase();
+                    let win = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()).replace('/', "\\").to_lowercase();
+                    p.is_absolute()
+                        && p.components().count() >= 2
+                        && !p.components().any(|c| matches!(c, std::path::Component::ParentDir))
+                        && !norm.starts_with(&win)
+                        && !norm.starts_with(r"c:\windows")
+                }
+                _ => false,
+            }
+        }
+        UndoEntry::HostsBlock => true,
     }
 }
 

@@ -24,7 +24,7 @@ use session::{enabled as session_enabled, restore_session};
 use state::{DOCS, OWNS_SESSION, RESTORING, titles};
 use tabs::{hand_over, new_tab, open, switch, tab_of};
 use crate::gui::*;
-use windows_sys::Win32::System::LibraryLoader::LoadLibraryW;
+use windows_sys::Win32::System::LibraryLoader::{LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
 use std::path::PathBuf;
 
 pub fn run(path: Option<PathBuf>) {
@@ -34,7 +34,7 @@ pub fn run(path: Option<PathBuf>) {
     if path.as_deref().is_some_and(hand_over) {
         return;
     }
-    unsafe { LoadLibraryW(w("Msftedit.dll").as_ptr()) };
+    unsafe { LoadLibraryExW(w("Msftedit.dll").as_ptr(), std::ptr::null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32) };
     let _session_lock = session::claim_session_owner();
     let owns = _session_lock.is_some();
     OWNS_SESSION.set(owns);

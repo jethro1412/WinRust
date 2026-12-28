@@ -67,7 +67,7 @@ pub(crate) fn verify(text: &[u8], sig_hex: &str, key_hex: &str) -> Result<Manife
     let key: [u8; 32] = unhex(key_hex.trim()).and_then(|k| k.try_into().ok()).ok_or("bad public key")?;
     let key = VerifyingKey::from_bytes(&key).map_err(|_| "bad public key")?;
     let sig: [u8; 64] = unhex(sig_hex.trim()).and_then(|s| s.try_into().ok()).ok_or("bad signature format")?;
-    key.verify(text, &Signature::from_bytes(&sig)).map_err(|_| "signature does not match: the release was not signed by the owner")?;
+    key.verify_strict(text, &Signature::from_bytes(&sig)).map_err(|_| "signature does not match: the release was not signed by the owner")?;
     parse(std::str::from_utf8(text).map_err(|_| "manifest is not UTF-8")?)
 }
 

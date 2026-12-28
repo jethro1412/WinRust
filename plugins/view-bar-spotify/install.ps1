@@ -53,7 +53,7 @@ if (-not [Environment]::Is64BitOperatingSystem -or [Environment]::OSVersion.Vers
     Fail 'View Bar Spotify needs 64-bit Windows 10 version 2004 or later, or Windows 11.'
 }
 if (-not (Test-Path "$programs\rs-search\rs-launcher.exe")) {
-    Fail 'WinRust was not found. Install it first: https://github.com/HuhDept/WinRust'
+    Fail 'WinRust was not found. Install it first: https://github.com/jethro1412/WinRust'
 }
 
 # everything is ready before the running widget closes: a failed build changes nothing
@@ -68,7 +68,7 @@ if (-not (Test-Path -LiteralPath $exe)) {
         Fail "This copy has to be built with Rust, which was not found.`nEasiest: download the ready version, which needs nothing else: $releases`nOr install Rust (https://rustup.rs) and run this again."
     }
     Write-Host 'Building. The first time needs internet and can take a few minutes...'
-    & $cargo build --release --target x86_64-pc-windows-msvc --manifest-path "$PSScriptRoot\Cargo.toml" --target-dir "$PSScriptRoot\target"
+    & $cargo build --release --locked --target x86_64-pc-windows-msvc --manifest-path "$PSScriptRoot\Cargo.toml" --target-dir "$PSScriptRoot\target"
     if ($LASTEXITCODE) { Fail "The build failed; the messages above say why. Nothing was changed. The ready version needs no build: $releases" }
     $exe = "$PSScriptRoot\target\x86_64-pc-windows-msvc\release\view-bar-spotify.exe"
 }

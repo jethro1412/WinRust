@@ -309,6 +309,8 @@ mod tests {
         assert!(eap_user_xml("bob", "x").contains("<MsChapV2:LogonDomain></MsChapV2:LogonDomain>"));
         let p = eap_profile_xml("corp", b"corp", "WPA2", false);
         assert!(p.contains("<useOneX>true</useOneX>") && p.contains("<authentication>WPA2</authentication>") && p.contains("<hex>636F7270</hex>"));
+        assert!(p.contains("<msPeap:DisableUserPromptForServerValidation>false</msPeap:DisableUserPromptForServerValidation>"));
+        assert!(p.contains("<msPeap:RequireCryptoBinding>true</msPeap:RequireCryptoBinding>"));
         assert_eq!(eap_of(true, DOT11_AUTH_ALGO_RSNA), Some("WPA2"));
         assert_eq!(eap_of(true, DOT11_AUTH_ALGO_RSNA_PSK), None);
     }

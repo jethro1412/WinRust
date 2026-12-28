@@ -21,7 +21,7 @@ pub use download::{VerifiedArtifact, download_and_verify, inspect_installer_arch
 pub use gcm::{AuthContext, AuthMode, CmdOutput, CmdRunner, GcmStatus, SystemCmdRunner, Token, active_credential_helpers, current_auth_context, detect_gcm, eval_auth_context, request_token};
 pub use winhttp::{WinHttpClient, is_allowed_redirect_host, parse_https_url, should_send_auth};
 
-pub const OFFICIAL_REPO: &str = "HuhDept/WinRust";
+pub const OFFICIAL_REPO: &str = "jethro1412/WinRust";
 pub const WORKFLOW_FILE: &str = "build.yml";
 pub const WORKFLOW_PATH: &str = ".github/workflows/build.yml";
 pub const MAIN_BRANCH: &str = "main";

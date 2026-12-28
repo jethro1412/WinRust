@@ -68,14 +68,33 @@ fn has_link_header(mut input: impl std::io::Read) -> bool {
     input.read_exact(&mut header).is_ok() && header.starts_with(&LINK_SIGNATURE)
 }
 
+fn as_user_fs<T>(f: impl FnOnce() -> T) -> Option<T> {
+    if winrust_common::launch::elevated() {
+        winrust_common::launch::as_user(f)
+    } else {
+        Some(f())
+    }
+}
+
+fn in_taskbar_pinned(path: &std::path::Path) -> bool {
+    let Some(appdata) = std::env::var_os("APPDATA").map(PathBuf::from) else { return false };
+    let root = appdata.join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+    let Ok(rest) = path.strip_prefix(&root) else { return false };
+    !rest.components().any(|c| matches!(c, std::path::Component::ParentDir))
+        && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"))
+        && !std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
+}
+
 fn copy_pin(source: &std::path::Path, dest: &std::path::Path) {
     use std::os::windows::fs::OpenOptionsExt;
     use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
     // Hold the source against writes and renames from the header check until the copy finishes.
-    let Ok(mut file) = std::fs::File::options().read(true).share_mode(FILE_SHARE_READ).open(source) else { return };
-    if has_link_header(&mut file) {
-        let _ = std::fs::copy(source, dest);
-    }
+    let _ = as_user_fs(|| {
+        let Ok(mut file) = std::fs::File::options().read(true).share_mode(FILE_SHARE_READ).open(source) else { return };
+        if has_link_header(&mut file) {
+            let _ = std::fs::copy(source, dest);
+        }
+    });
 }
 
 /// Windows keeps every taskbar pin, in order, as serialized shortcuts in `Taskband\FavoritesResolve` (also those with no
@@ -95,20 +114,22 @@ unsafe fn taskband_links() -> Vec<((String, String), PathBuf)> {
     // every entry starts with the ShellLink header (size 0x4C + the shell link CLSID)
     let starts: Vec<usize> = (0..blob.len().saturating_sub(LINK_SIGNATURE.len())).filter(|&i| blob[i..i + LINK_SIGNATURE.len()] == LINK_SIGNATURE).collect();
     let dir = appdata_file("topbar-taskband");
-    let _ = std::fs::create_dir_all(&dir);
+    let _ = as_user_fs(|| std::fs::create_dir_all(&dir));
     // copies from an earlier run: a pin removed in Windows since must not linger
     if !real_dir(&dir) {
         return vec![];
     }
-    std::fs::read_dir(&dir).into_iter().flatten().flatten().filter(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk"))).for_each(|e| {
-        let _ = std::fs::remove_file(e.path());
+    let _ = as_user_fs(|| {
+        std::fs::read_dir(&dir).into_iter().flatten().flatten().filter(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk"))).for_each(|e| {
+            let _ = std::fs::remove_file(e.path());
+        });
     });
     let tmp = dir.join("tmp.lnk");
     let gone: Vec<String> = std::fs::read_to_string(unpinned_file()).unwrap_or_default().lines().map(str::to_string).collect();
     let mut out = vec![];
     for (k, &a) in starts.iter().enumerate() {
         let b = starts.get(k + 1).copied().unwrap_or(blob.len());
-        if std::fs::write(&tmp, &blob[a..b]).is_err() {
+        if !matches!(as_user_fs(|| std::fs::write(&tmp, &blob[a..b])), Some(Ok(()))) {
             continue;
         }
         let key = pin_key(&wide(&tmp.to_string_lossy()));
@@ -121,7 +142,7 @@ unsafe fn taskband_links() -> Vec<((String, String), PathBuf)> {
         if key.0.ends_with(".lnk") {
             let real = PathBuf::from(&key.0);
             // Windows still lists this pin but its file is gone (deleted by hand or a cleaner): bring back our last copy
-            if !real.is_file() {
+            if !real.is_file() && in_taskbar_pinned(&real) {
                 if let Some(bk) = real.file_name().map(|n| appdata_file(r"topbar-taskband\backup").join(n)).filter(|b| b.is_file() && !gone.contains(&key_line(&pin_key(&wide(&b.to_string_lossy()))))) {
                     copy_pin(&bk, &real);
                 }
@@ -137,11 +158,11 @@ unsafe fn taskband_links() -> Vec<((String, String), PathBuf)> {
         let stem: String = base.chars().map(|c| if c.is_alphanumeric() || "._-".contains(c) { c } else { '_' }).take(40).collect();
         let h = key_line(&key).bytes().fold(5381u32, |h, c| h.wrapping_mul(33) ^ c as u32);
         let file = dir.join(format!("{stem}-{h:08x}.lnk"));
-        if std::fs::copy(&tmp, &file).is_ok() {
+        if matches!(as_user_fs(|| std::fs::copy(&tmp, &file)), Some(Ok(_))) {
             out.push((key, file));
         }
     }
-    let _ = std::fs::remove_file(tmp);
+    let _ = as_user_fs(|| std::fs::remove_file(tmp));
     out
 }
 
@@ -156,7 +177,7 @@ pub(crate) unsafe fn load_pins() {
     files.sort();
     // keep a copy of every pin shortcut, for taskband_links() to restore from (copies of pins removed in Windows are harmless: only a pin Windows still lists is restored)
     let bk = appdata_file(r"topbar-taskband\backup");
-    let _ = std::fs::create_dir_all(&bk);
+    let _ = as_user_fs(|| std::fs::create_dir_all(&bk));
     for f in &files {
         if let Some(n) = f.file_name() {
             copy_pin(f, &bk.join(n));
@@ -172,7 +193,7 @@ pub(crate) unsafe fn load_pins() {
     PINS.set(load_pin_files(files, replacement.as_deref(), suppressed));
     // topbar-taskband\pins.log: one line per pin, problems marked, so a blank icon or a dead pin shows up without looking at the bar
     let log: String = PINS.with_borrow(|p| p.iter().map(|x| format!("{}{} | {} {}\n", if x.icon.is_null() { "NO-ICON " } else { "" }, if !x.target.is_empty() && !std::path::Path::new(&x.target).exists() { "MISSING-TARGET" } else { "ok" }, x.target, x.args)).collect());
-    let _ = std::fs::write(appdata_file(r"topbar-taskband\pins.log"), log);
+    let _ = as_user_fs(|| std::fs::write(appdata_file(r"topbar-taskband\pins.log"), log));
     // once: a File Explorer pin for a new install, unless the user's original pin already fills that slot
     let marker = appdata_file("topbar-explorer-pin.txt");
     if let Some(rx) = i18n::file_manager().filter(|_| !marker.exists()) {

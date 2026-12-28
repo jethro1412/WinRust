@@ -40,8 +40,10 @@ pub(crate) fn curl_args(expiry: Expiry, name: &str, mime: &str) -> Vec<String> {
         "--fail-with-body".to_string(),
         "--max-time".to_string(),
         "180".to_string(),
+        "--max-redirs".to_string(),
+        "0".to_string(),
         "--proto".to_string(),
-        "=http,https".to_string(),
+        "=https".to_string(),
         "--globoff".to_string(),
         "-H".to_string(),
         "Expect:".to_string(),
@@ -82,6 +84,8 @@ mod tests {
     fn args() {
         let a = curl_args(Expiry::H72, "Shot \"1\";x.png", "image/png");
         assert_eq!(a.first().map(String::as_str), Some("-q"));
+        assert!(a.windows(2).any(|w| w[0] == "--max-redirs" && w[1] == "0"));
+        assert!(a.windows(2).any(|w| w[0] == "--proto" && w[1] == "=https"));
         assert!(a.windows(2).any(|w| w[0] == "--form-string" && w[1] == "reqtype=fileupload"));
         assert!(a.windows(2).any(|w| w[0] == "--form-string" && w[1] == "time=72h"));
         assert!(a.windows(2).any(|w| w[0] == "--form-string" && w[1] == "fileNameLength=16"));

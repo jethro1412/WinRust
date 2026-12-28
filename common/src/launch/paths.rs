@@ -153,8 +153,10 @@ pub(super) fn system_program_with(prog: &str, windows: impl FnOnce() -> String, 
 }
 
 /// cmd.exe runs a batch file; a console file goes through `start`, the shell, which asks UAC for mmc as usual.
+/// Escapes `%` outside quotes as `"^%"` so cmd.exe cannot expand environment variables embedded in file names.
 pub(super) fn script_line(cmd: &str, file: &str, console_file: bool) -> String {
-    if console_file { format!("\"{cmd}\" /d /c start \"\" \"{file}\"") } else { format!("\"{cmd}\" /d /s /c \"\"{file}\"\"") }
+    let safe = file.replace('%', "\"^%\"");
+    if console_file { format!("\"{cmd}\" /d /c start \"\" \"{safe}\"") } else { format!("\"{cmd}\" /d /s /c \"\"{safe}\"\"") }
 }
 
 /// The longest command line CreateProcess takes is 32767 UTF-16 units with its closing NUL; this leaves room.

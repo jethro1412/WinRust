@@ -29,9 +29,19 @@ const MAX_TEXT: usize = 32 << 20;
 pub fn text(path: &str) -> Option<String> {
     let ext = Path::new(path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let t = match ext.as_str() {
-        "docx" | "xlsx" | "pptx" => ooxml(&fs::read(path).ok()?)?,
+        "docx" | "xlsx" | "pptx" => {
+            if fs::metadata(path).ok()?.len() > MAX_TEXT as u64 {
+                return None;
+            }
+            ooxml(&fs::read(path).ok()?)?
+        }
         "pdf" | "doc" | "xls" | "ppt" => apart(path)?,
-        _ => plain(&fs::read(path).ok()?),
+        _ => {
+            if fs::metadata(path).ok()?.len() > MAX_TEXT as u64 {
+                return None;
+            }
+            plain(&fs::read(path).ok()?)
+        }
     };
     Some(t.to_lowercase())
 }
@@ -118,8 +128,9 @@ fn plain(data: &[u8]) -> String {
 }
 
 fn ansi(data: &[u8], page: u32) -> String {
+    let Ok(len) = i32::try_from(data.len()) else { return String::new(); };
     let mut wide = vec![0u16; data.len()]; // one unit per byte at most
-    let n = unsafe { MultiByteToWideChar(page, 0, data.as_ptr(), data.len() as i32, wide.as_mut_ptr(), wide.len() as i32) };
+    let n = unsafe { MultiByteToWideChar(page, 0, data.as_ptr(), len, wide.as_mut_ptr(), len) };
     String::from_utf16_lossy(&wide[..n.max(0) as usize])
 }
 

@@ -62,14 +62,14 @@ pub fn combo(s: &str) -> Option<(u32, u32)> {
 // ---------- the store ----------
 
 /// Where the store reads the catalog and the mod files: the repository's `mods/` folder on main.
-pub const STORE: &str = "https://raw.githubusercontent.com/HuhDept/WinRust/main/mods/";
-pub const HOWTO: &str = "https://github.com/HuhDept/WinRust/blob/main/mods/README.md";
+pub const STORE: &str = "https://raw.githubusercontent.com/jethro1412/WinRust/main/mods/";
+pub const HOWTO: &str = "https://github.com/jethro1412/WinRust/blob/main/mods/README.md";
 
 /// Where the app store reads its index: the repository's `store/` folder on main.
-pub const STORE_APPS: &str = "https://raw.githubusercontent.com/HuhDept/WinRust/main/store/";
+pub const STORE_APPS: &str = "https://raw.githubusercontent.com/jethro1412/WinRust/main/store/";
 
 /// Remote deny list for the store (blocked commit/hash pairs).
-pub const DENY_LIST: &str = "https://raw.githubusercontent.com/HuhDept/WinRust/main/store/deny.txt";
+pub const DENY_LIST: &str = "https://raw.githubusercontent.com/jethro1412/WinRust/main/store/deny.txt";
 
 /// The app store's index (approved projects), downloaded on demand.
 pub fn store_apps_catalog() -> Option<Vec<crate::store::IndexEntry>> {
@@ -105,9 +105,13 @@ pub fn safe_file(f: &str) -> bool {
 /// A text file over HTTPS with the curl.exe that ships with Windows 10 1803+ (no window, 15 s at most).
 pub fn fetch(url: &str) -> Option<String> {
     use std::os::windows::process::CommandExt;
-    let curl = PathBuf::from(std::env::var("SystemRoot").unwrap_or(r"C:\Windows".into())).join(r"System32\curl.exe");
-    // -g: no {a,b} / [1-9] globbing; no redirects: both would reach hosts a mod did not declare
-    let o = std::process::Command::new(curl).args(["-fsSLg", "--max-redirs", "0", "--max-time", "15", "--proto", "=https", url]).creation_flags(0x0800_0000).output().ok()?;
+    let curl = crate::launch::system_program("curl.exe");
+    // -q first: ignore user .curlrc; -g: no {a,b} / [1-9] globbing; no redirects: both would reach hosts a mod did not declare
+    let o = std::process::Command::new(curl)
+        .args(["-q", "-fsSLg", "--max-redirs", "0", "--max-time", "15", "--max-filesize", "2097152", "--proto", "=https", "--proto-redir", "=https", "--url", url])
+        .creation_flags(0x0800_0000)
+        .output()
+        .ok()?;
     o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
@@ -115,8 +119,12 @@ pub fn fetch(url: &str) -> Option<String> {
 /// release starts with, and only to HTTPS: the caller compares the bytes with a pinned SHA-256.
 pub fn fetch_bytes(url: &str) -> Option<Vec<u8>> {
     use std::os::windows::process::CommandExt;
-    let curl = std::path::PathBuf::from(std::env::var("SystemRoot").unwrap_or(r"C:\Windows".into())).join(r"System32\curl.exe");
-    let o = std::process::Command::new(curl).args(["-fsSLg", "--max-redirs", "5", "--max-time", "120", "--proto", "=https", url]).creation_flags(0x0800_0000).output().ok()?;
+    let curl = crate::launch::system_program("curl.exe");
+    let o = std::process::Command::new(curl)
+        .args(["-q", "-fsSLg", "--max-redirs", "5", "--max-time", "120", "--max-filesize", "268435456", "--proto", "=https", "--proto-redir", "=https", "--url", url])
+        .creation_flags(0x0800_0000)
+        .output()
+        .ok()?;
     o.status.success().then_some(o.stdout)
 }
 

@@ -55,7 +55,7 @@ enum ProgramAction {
 
 fn plan_program(target: &str, is_elevated: bool) -> Option<ProgramAction> {
     let target = target.trim().trim_matches('"').trim();
-    if target.is_empty() {
+    if target.is_empty() || target.bytes().any(|b| b == 0 || b == b'\r' || b == b'\n' || b == b'"') {
         return None;
     }
     let ext = ext_of(target);
@@ -66,7 +66,7 @@ fn plan_program(target: &str, is_elevated: bool) -> Option<ProgramAction> {
         return Some(if is_elevated {
             ProgramAction::DeElevate { cmdline: args_cmdline(Path::new(&control), &[&cpl]), cwd: None }
         } else {
-            ProgramAction::ShellExecute { file: control, args: cpl }
+            ProgramAction::ShellExecute { file: control, args: quoted_arg(&cpl) }
         });
     }
     if matches!(ext.as_str(), "exe" | "com" | "scr") {
@@ -635,8 +635,13 @@ mod tests {
         );
         assert_eq!(
             plan_program(r"C:\Program Files\App\test.cpl", false),
-            Some(ProgramAction::ShellExecute { file: control, args: r"C:\Program Files\App\test.cpl".into() })
+            Some(ProgramAction::ShellExecute { file: control, args: quoted_arg(r"C:\Program Files\App\test.cpl") })
         );
+        // interior quotes and control characters must be rejected
+        for bad in ["a\"b.bat", "a\r\nb.exe", "a\0b.cmd"] {
+            assert_eq!(plan_program(bad, true), None);
+            assert_eq!(plan_program(bad, false), None);
+        }
 
         // .exe / .com / .scr try CreateProcessW first, falling back to ShellExecuteW for UAC manifests
         assert_eq!(

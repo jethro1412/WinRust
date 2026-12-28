@@ -30,7 +30,9 @@ pub(super) fn probe() -> Result<Option<String>, String> {
         return Err(i18n::install::no_release_for_cpu());
     }
     let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let work = env::temp_dir().join(format!("winrust-vercheck-{}-{nonce}", std::process::id()));
+    let root = home();
+    fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    let work = root.join(format!("vercheck-{}-{nonce}", std::process::id()));
     fs::create_dir(&work).map_err(|e| e.to_string())?;
     let base_ver = tracked_version();
     let wait_base = i18n::install::dev_wait_baseline();
