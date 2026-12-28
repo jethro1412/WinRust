@@ -4,7 +4,7 @@
 //!
 //!   winrust-mods 1
 //!   <sha256 hex> <file name>
-use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, VerifyingKey};
 use sha2::{Digest, Sha256};
 
 pub const KEY: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../update-key.pub"));

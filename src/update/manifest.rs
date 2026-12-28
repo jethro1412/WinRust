@@ -5,7 +5,7 @@
 //!   winrust-manifest 1
 //!   version v0.5.4
 //!   <sha256 hex> <file name>      one line per released exe
-use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, VerifyingKey};
 use sha2::{Digest, Sha256};
 
 pub(crate) struct Manifest {

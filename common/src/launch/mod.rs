@@ -294,7 +294,7 @@ fn shell_execute_args(file: &str, args: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        ProgramAction, any_machine, console_exe, exe_dir, file_command_lines, is_program, plan_program, subsystem_at,
+        ProgramAction, any_machine, console_exe, exe_dir, file_command_lines, is_program, plan_program, quoted_arg, subsystem_at,
         paths::{args_cmdline, cpl_target, exe_target, explorer_select_arg, line_params, script_line, shortcut_line, system32_dir, system_program_with, windows_dir},
         system_program, url,
     };
@@ -631,7 +631,7 @@ mod tests {
         // .cpl maps to control.exe via ShellExecuteW
         assert_eq!(
             plan_program("appwiz.cpl", false),
-            Some(ProgramAction::ShellExecute { file: control.clone(), args: cpl_target("appwiz.cpl") })
+            Some(ProgramAction::ShellExecute { file: control.clone(), args: quoted_arg(&cpl_target("appwiz.cpl")) })
         );
         assert_eq!(
             plan_program(r"C:\Program Files\App\test.cpl", false),
